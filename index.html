@@ -22,7 +22,7 @@
     <h1>Saisie horaires</h1>
     <p>Vos journées, vos heures et votre solde au fil des semaines.</p>
     <div class="weeknav">
-      <button type="button" id="settingsBtn" aria-label="Réglages" title="Réglages">⚙ Réglages</button>
+      <button type="button" id="settingsBtn" aria-expanded="false" aria-controls="settingsPanel">⚙ Réglages</button>
       <button type="button" id="prev" aria-label="Semaine précédente">←</button>
       <div class="weeklabel" id="weekLabel" aria-live="polite">Semaine</div>
       <button type="button" id="next" aria-label="Semaine suivante">→</button>
@@ -33,8 +33,8 @@
 <main>
   <section class="stats">
     <div class="stat" role="button" tabindex="0" aria-expanded="false" aria-controls="workedLabel"><div class="label">Cette semaine</div><strong id="weekBalance">—</strong><small id="workedLabel" hidden>Heures réalisées</small></div>
-    <div class="stat" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-cumul"><div class="label">Cumul</div><strong id="carriedBalance">—</strong><small id="detail-cumul" hidden>Plafond : +2 h</small></div>
-    <div class="stat" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-permanent"><div class="label">Permanent</div><strong id="permanentBalance">—</strong><small id="detail-permanent" hidden><span id="permUnit">Converti en JHV</span><span class="jhvNeed" id="jhvNeed"></span><button type="button" class="small jhvPlace" id="jhvPlace" aria-controls="jhvPicker" aria-expanded="false">🪣 Placer sur une fin de journée</button></small></div>
+    <div class="stat" id="cumulCard" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-cumul"><div class="label">Cumul</div><strong id="carriedBalance">—</strong><small id="detail-cumul" hidden>Plafond : +2 h</small></div>
+    <div class="stat" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-permanent"><div class="label" id="permanentLabel">Permanent</div><strong id="permanentBalance">—</strong><small id="detail-permanent" hidden><span id="permUnit">Converti en JHV</span><span class="jhvNeed" id="jhvNeed"></span><button type="button" class="small jhvPlace" id="jhvPlace" aria-controls="jhvPicker" aria-expanded="false">🪣 Placer sur une fin de journée</button></small></div>
     <div class="stat" role="button" tabindex="0" aria-expanded="false" aria-controls="detail-jhv"><div class="label">JHV</div><strong id="jhvBalance">0</strong><small id="detail-jhv" hidden>Journées</small></div>
   </section>
 
@@ -59,10 +59,11 @@
       <button type="button" class="outline small" id="closeSettings">Fermer</button>
     </div>
     <div class="settingsRows">
-      <div class="settingsDuration">
-        <div class="field"><label for="targetHours">Durée d’une journée théorique — heures</label><input id="targetHours" type="number" min="0" max="24" step="1" value="7"></div>
-        <div class="field"><label for="targetMinutes">Minutes</label><input id="targetMinutes" type="number" min="0" max="59" step="1" value="42"></div>
-      </div>
+      <fieldset class="settingsDuration">
+        <legend>Durée d’une journée théorique</legend>
+        <div class="field"><label for="targetHours">Heures</label><input id="targetHours" type="number" inputmode="numeric" min="0" max="24" step="1" value="7"></div>
+        <div class="field"><label for="targetMinutes">Minutes</label><input id="targetMinutes" type="number" inputmode="numeric" min="0" max="59" step="1" value="42"></div>
+      </fieldset>
       <div class="settingsOptions">
         <div class="settingsCheck"><label for="is80Percent"><input id="is80Percent" type="checkbox"> 80 %</label></div>
         <div class="field"><label for="reducedDay">Jour non travaillé</label><select id="reducedDay"><option value="0">Lundi</option><option value="1">Mardi</option><option value="2">Mercredi</option><option value="3">Jeudi</option><option value="4">Vendredi</option></select></div>
@@ -76,6 +77,9 @@
     <div class="settingsCheck"><label for="animToggle"><input id="animToggle" type="checkbox"> Animations décoratives</label></div>
     <p class="hint" id="animHint"></p>
     <button type="button" class="outline small" id="shakePermission" hidden>Activer « secouer le téléphone »</button>
+    <h3 class="subhead">Compteurs</h3>
+    <div class="settingsCheck"><label for="isEmma"><input id="isEmma" type="checkbox"> Je suis Emma</label></div>
+    <p class="hint">Le cumul et le permanent sont réunis dans un seul compteur « Heures supplémentaires ». Réglage propre à cet appareil.</p>
     <h3 class="subhead">Lien avec l’app Congés</h3>
     <div class="settingsCheck"><label for="isAldo"><input id="isAldo" type="checkbox"> Je suis Aldo</label></div>
     <div id="aldoBox" hidden>
@@ -91,13 +95,13 @@
   </section>
 
   <nav class="tabs" aria-label="Sections du planning">
-    <button type="button" id="tabPlanning" class="primary" aria-selected="true">Planning</button>
-    <button type="button" id="tabUsual" class="outline" aria-selected="false">Hor. hab.</button>
+    <button type="button" id="tabPlanning" class="primary" aria-pressed="true" aria-controls="dayPanel">Planning</button>
+    <button type="button" id="tabUsual" class="outline" aria-pressed="false" aria-controls="usualPanel">Horaires habituels</button>
   </nav>
 
   <section id="usualPanel" class="panel" hidden>
     <h2>Horaires habituels</h2>
-    <p class="hint">Modifiez les horaires de référence. Les journées déjà saisies ne seront pas modifiées ; ces valeurs serviront au bouton « Horaires habituels ».</p>
+    <p class="hint">Modifiez les horaires de référence. Les journées déjà saisies ne seront pas modifiées ; ces valeurs serviront au bouton « Horaires habituels » et aux nouvelles semaines.</p>
     <div id="usualHoursEditor" class="usualGrid"></div>
   </section>
 
@@ -121,14 +125,22 @@
   <details class="panel disclosure">
     <summary><h2>Régularisation</h2></summary>
     <div class="disclosureBody">
-      <p class="hint">Choisissez le compteur à corriger. Une régularisation du cumul respecte le plafond de +2 h et son surplus passe au permanent. Le permanent convertit chaque tranche complète d’une journée théorique en JHV.</p>
+      <p class="hint" id="adjustIntro"></p>
       <div class="adjustrow">
-        <div class="field"><label for="adjLabel">Motif</label><input id="adjLabel" placeholder="Ex. Solde précédent"></div>
-        <div class="field"><label for="adjHours">Heures (+ ou −)</label><input id="adjHours" type="number" step="0.25" placeholder="Ex. 2.25" aria-describedby="adjustHint"></div>
-        <div class="field"><label for="adjTarget">Compteur à régulariser</label><select id="adjTarget"><option value="cumul">Cumul</option><option value="permanent">Permanent</option><option value="jhv">JHV (en jours)</option></select></div>
+        <div class="field adjLabelField"><label for="adjLabel">Motif</label><input id="adjLabel" placeholder="Ex. Solde précédent"></div>
+        <div class="field"><label for="adjTarget">Compteur</label><select id="adjTarget"><option value="cumul" id="adjOptCumul">Cumul</option><option value="permanent" id="adjOptPermanent">Permanent</option><option value="jhv">JHV (en jours)</option></select></div>
+        <fieldset class="field durationField" id="adjTimeField" aria-describedby="adjustHint">
+          <legend>Durée</legend>
+          <div class="durationInputs">
+            <select id="adjSign" aria-label="Ajouter ou retirer"><option value="1">+</option><option value="-1">−</option></select>
+            <input id="adjH" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Heures"><span class="unit" aria-hidden="true">h</span>
+            <input id="adjM" type="number" inputmode="numeric" min="0" max="59" step="1" placeholder="00" aria-label="Minutes"><span class="unit" aria-hidden="true">min</span>
+          </div>
+        </fieldset>
+        <div class="field" id="adjDaysField" hidden><label for="adjDays">Jours (+ ou −)</label><input id="adjDays" type="number" inputmode="decimal" step="0.5" placeholder="Ex. 1 ou -0.5" aria-describedby="adjustHint"></div>
         <button type="button" class="primary" id="addAdjustment">Ajouter</button>
       </div>
-      <p class="hint" id="adjustHint">Pour JHV, saisissez le nombre de jours, par exemple 1 ou -0,5.</p>
+      <p class="hint" id="adjustHint"></p>
       <div id="adjustments" class="adjustments"></div>
     </div>
   </details>
