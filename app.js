@@ -3,7 +3,8 @@ import {
   STORAGE_KEY, FIRST_WEEK, DAY_NAMES, CUMUL_CAP, isValidTime,
   mondayOf, keyDate, parseKey, addDays, fmtDate, fmtMinutes, fmtJhv, targetLabel, minutesToTime, timeToMinutes,
   emptyState, normalizeState, settingsFor, setSettingsFrom, removeSettings, copyWeekHours,
-  isReducedDay, dayWorked, dayDelta, weekDelta, weekTarget, computeThrough, congesDays, ferieName
+  isReducedDay, dayWorked, dayDelta, weekDelta, weekTarget, computeThrough, congesDays, ferieName,
+  hasBreakRange, breakRangeMinutes, assignHours
 } from './calc.js';
 import {
   motionOK, systemReducesMotion, animationsEnabled, setAnimations,
@@ -20,8 +21,8 @@ let activeTab = 'planning';
 let currentMonday = mondayOf(new Date());
 const currentKey = () => keyDate(currentMonday);
 let cascadeNext = true; // fait apparaître les journées en cascade au prochain rendu
-let lastShown = null;
-let shakeAllowed = false; // iPhone : autorisation d'utiliser les mouvements du téléphone   // soldes affichés au rendu précédent, pour animer les changements
+let lastShown = null; // soldes affichés au rendu précédent, pour animer les changements
+let shakeAllowed = false; // iPhone : autorisation d'utiliser les mouvements du téléphone
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,6 +105,8 @@ function setAbsence(d, set) {
   d.start = '07:00';
   d.end = minutesToTime(set.targetMinutes / 2);
   d.break = 0;
+  delete d.breakStart;
+  delete d.breakEnd;
 }
 
 /* ---------- Jours fériés ---------- */
@@ -215,6 +218,14 @@ function renderAldo() {
     : 'Synchronisation en cours…';
 }
 
+/* ---------- « Je suis Emma » : cumul et permanent réunis ---------- */
+// Réglage propre à cet appareil : l'affichage réunit le cumul et le permanent dans un seul
+// compteur « Heures supplémentaires ». Les calculs (plafond, conversion en JHV) ne changent pas.
+
+const EMMA_KEY = 'horaires-emma';
+let emma = false;
+try { emma = localStorage.getItem(EMMA_KEY) === '1'; } catch (e) {}
+
 /* ---------- Rendu ---------- */
 
 function setBalance(id, n, text = fmtMinutes(n), prev) {
@@ -234,8 +245,9 @@ function renderTabs() {
   $('dayPanel').hidden = activeTab !== 'planning';
   for (const [id, tab] of [['tabPlanning', 'planning'], ['tabUsual', 'usual']]) {
     $(id).className = activeTab === tab ? 'primary' : 'outline';
-    $(id).setAttribute('aria-selected', String(activeTab === tab));
+    $(id).setAttribute('aria-pressed', String(activeTab === tab));
   }
+  $('settingsBtn').setAttribute('aria-expanded', String(activeTab === 'settings'));
 }
 
 function renderSettings(k, set) {
@@ -245,6 +257,7 @@ function renderSettings(k, set) {
   $('reducedDay').value = String(set.reducedDay);
   $('reducedDay').disabled = !set.is80Percent;
   $('animToggle').checked = animationsEnabled();
+  $('isEmma').checked = emma;
   $('animHint').textContent = systemReducesMotion()
     ? 'Votre appareil demande de réduire les animations : elles restent désactivées.'
     : 'Journées en cascade, pétales, bourgeon, nuages, coccinelle, abeille, fourmis… et quelques surprises.';
@@ -262,10 +275,28 @@ function renderSettings(k, set) {
   }
 }
 
-function timeField(id, label, attrs, value, disabled, nowButton) {
+function timeField(id, label, attrs, value, disabled, nowButton, extra = '') {
   return '<div class="field"><div class="labelrow"><label for="' + id + '">' + label + '</label>' +
-    (nowButton ? '<button type="button" class="now" ' + nowButton + ' title="Mettre l’heure actuelle" aria-label="' + label + ' : mettre l’heure actuelle">⏱</button>' : '') +
+    (nowButton ? '<button type="button" class="now" ' + nowButton + ' title="Mettre l’heure actuelle" aria-label="' + label + ' : mettre l’heure actuelle">⏱</button>' : '') + extra +
     '</div><input id="' + id + '" type="time" ' + attrs + ' value="' + value + '"' + (disabled ? ' disabled' : '') + '></div>';
+}
+
+/**
+ * Champs de la pause : une durée (saisie classique) ou des heures de début et de fin.
+ * `modeAttrs` identifie le bouton qui bascule d'un mode à l'autre ; `now(f)` ses boutons ⏱.
+ */
+function breakFields(prefix, h, attrs, disabled, modeAttrs, now = () => '') {
+  const range = hasBreakRange(h);
+  const toggle = modeAttrs
+    ? '<button type="button" class="now breakMode" ' + modeAttrs + ' aria-pressed="' + range + '"' + (disabled ? ' disabled' : '') +
+      ' title="' + (range ? 'Saisir une durée' : 'Saisir l’heure de début et de fin') + '" aria-label="Pause : ' + (range ? 'saisir une durée' : 'saisir l’heure de début et de fin') + '">' +
+      (range ? '⇄ Durée' : '⇄ Plage') + '</button>'
+    : '';
+  if (!range) return timeField(prefix + '-break', 'Pause', attrs('break'), minutesToTime(h.break), disabled, '', toggle);
+  return '<div class="field"><div class="labelrow"><span class="fieldlabel" id="' + prefix + '-breakLabel">Pause</span>' + toggle + '</div>' +
+    '<output class="breakTotal" for="' + prefix + '-breakStart ' + prefix + '-breakEnd" aria-labelledby="' + prefix + '-breakLabel">' + fmtMinutes(h.break).replace('+', '') + '</output></div>' +
+    timeField(prefix + '-breakStart', 'Début pause', attrs('breakStart'), h.breakStart, disabled, now('breakStart')) +
+    timeField(prefix + '-breakEnd', 'Fin pause', attrs('breakEnd'), h.breakEnd, disabled, now('breakEnd'));
 }
 
 function renderDays(w, set) {
@@ -289,7 +320,7 @@ function renderDays(w, set) {
     else {
       const ferie = d.ferie ? ferieName(keyDate(date)) : '';
       actions = (ferie ? '<div class="daynote ferie">🎉 Jour férié · ' + ferie + '</div>' : '') + (d.conges ? '<div class="daynote conges">🌴 ' + (d.conges === 'half' ? 'Demi-journée de congé' : 'Congé') + ' · app Congés</div>' : '') +
-        '<div class="actions"><div class="dayworked">' + fmtMinutes(dayWorked(d, i, set)) + ' / ' + targetLabel(set.targetMinutes) + '</div>' +
+        '<div class="actions"><div class="dayworked">' + fmtMinutes(dayWorked(d, i, set)).replace('+', '') + ' / ' + targetLabel(set.targetMinutes) + '</div>' +
         (d.absence || d.absHalf
           ? '<button type="button" class="small absence" data-action="cancelAbsence" data-i="' + i + '">Annuler absence</button>'
           : '<button type="button" class="small absence" data-action="absence" data-i="' + i + '">Abs</button>' +
@@ -304,7 +335,8 @@ function renderDays(w, set) {
       '<div class="fields">' +
       timeField('day' + i + '-start', 'Début', attrs('start'), off ? '12:00' : d.start, locked, now('start')) +
       timeField('day' + i + '-end', 'Fin', attrs('end'), off ? '12:00' : d.end, locked, now('end')) +
-      timeField('day' + i + '-break', 'Pause (min)', attrs('break'), off ? '00:00' : minutesToTime(d.break), locked) +
+      (off ? timeField('day' + i + '-break', 'Pause', attrs('break'), '00:00', true)
+        : breakFields('day' + i, d, attrs, locked, 'data-action="breakMode" data-i="' + i + '"', now)) +
       '</div>' + actions;
     host.append(el);
   });
@@ -344,9 +376,32 @@ function renderUsualHours() {
     row.innerHTML = '<div class="usualDay">' + name + '</div>' +
       timeField('usual' + i + '-start', 'Début', attrs('start'), h.start) +
       timeField('usual' + i + '-end', 'Fin', attrs('end'), h.end) +
-      timeField('usual' + i + '-break', 'Pause (min)', attrs('break'), minutesToTime(h.break));
+      breakFields('usual' + i, h, attrs, false, 'data-usual-mode="' + i + '"');
     host.append(row);
   });
+}
+
+const counterName = t => t === 'jhv' ? 'JHV' : emma ? 'Heures sup.' : t === 'cumul' ? 'Cumul' : 'Permanent';
+
+/** Formulaire de régularisation : durée en heures et minutes, ou nombre de jours pour les JHV. */
+function renderAdjustForm() {
+  const sel = $('adjTarget'), wanted = sel.value === 'permanent' && emma ? 'cumul' : sel.value;
+  const options = emma ? [['cumul', 'Heures supplémentaires'], ['jhv', 'JHV (en jours)']]
+    : [['cumul', 'Cumul'], ['permanent', 'Permanent'], ['jhv', 'JHV (en jours)']];
+  if (sel.options.length !== options.length) {
+    sel.innerHTML = options.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('');
+    sel.value = wanted;
+  }
+  const target = sel.value, isJhv = target === 'jhv';
+  $('adjTimeField').hidden = isJhv;
+  $('adjDaysField').hidden = !isJhv;
+  $('adjustIntro').textContent = emma
+    ? 'Corrigez les heures supplémentaires ou les JHV de la semaine affichée. Au-delà de 2 h, chaque tranche complète d’une journée théorique devient un JHV.'
+    : 'Choisissez le compteur à corriger. Une régularisation du cumul respecte le plafond de +2 h et son surplus passe au permanent. Le permanent convertit chaque tranche complète d’une journée théorique en JHV.';
+  $('adjustHint').textContent = isJhv ? 'Saisissez un nombre de jours, par exemple 1 ou -0,5.'
+    : emma ? 'Choisissez + pour ajouter ou − pour retirer, puis la durée en heures et minutes (ex. + 2 h 15).'
+    : target === 'cumul' ? 'Durée en heures et minutes (ex. + 2 h 15). Le cumul ne peut dépasser +2 h : le surplus passe au permanent.'
+    : 'Durée en heures et minutes (ex. − 0 h 45). Chaque tranche complète d’une journée théorique devient un JHV.';
 }
 
 function renderAdjustments(k) {
@@ -361,7 +416,7 @@ function renderAdjustments(k) {
     const val = a.target === 'jhv' ? fmtJhv(a.days) + ' JHV' : fmtMinutes(a.minutes);
     const el = document.createElement('div');
     el.className = 'adjustment';
-    el.innerHTML = '<span><b>' + escapeHtml(a.label) + '</b><br><small>' + { cumul: 'Cumul', permanent: 'Permanent', jhv: 'JHV' }[a.target] + ' · ' + a.week + '</small></span>' +
+    el.innerHTML = '<span><b>' + escapeHtml(a.label) + '</b><br><small>' + counterName(a.target) + ' · ' + a.week + '</small></span>' +
       '<span>' + val + ' <button type="button" class="small" data-remove="' + escapeHtml(a.id) + '" aria-label="Supprimer la régularisation ' + escapeHtml(a.label) + '">×</button></span>';
     host.append(el);
   }
@@ -385,19 +440,28 @@ function render() {
   const prev = lastShown && lastShown.k === k ? lastShown : {};
   setBalance('weekBalance', wd, undefined, prev.week);
   $('workedLabel').textContent = 'Réalisé ' + fmtMinutes(worked) + ' / objectif ' + fmtMinutes(weekTarget(set));
+  // « Je suis Emma » : le compteur du permanent affiche les heures supplémentaires (cumul + permanent).
+  const extra = emma ? bal.cumul + bal.permanent : bal.permanent;
+  $('cumulCard').hidden = emma;
+  document.querySelector('.stats').classList.toggle('merged', emma);
+  $('permanentLabel').textContent = emma ? 'Heures supplémentaires' : 'Permanent';
   setBalance('carriedBalance', bal.cumul, undefined, prev.cumul);
-  setBalance('permanentBalance', bal.permanent, undefined, prev.permanent);
+  setBalance('permanentBalance', extra, undefined, prev.permanent);
   setBalance('jhvBalance', bal.jhv, fmtJhv(bal.jhv), prev.jhv);
-  updateBud($('permanentBalance').closest('.stat'), bal.permanent / set.targetMinutes, prev.jhv !== undefined && bal.jhv > prev.jhv);
-  lastShown = { k, week: wd, cumul: bal.cumul, permanent: bal.permanent, jhv: bal.jhv };
-  $('permUnit').textContent = 'Converti en JHV par tranche de ' + targetLabel(set.targetMinutes);
+  updateBud($('permanentBalance').closest('.stat'), emma ? Math.max(0, extra) / (CUMUL_CAP + set.targetMinutes) : bal.permanent / set.targetMinutes,
+    prev.jhv !== undefined && bal.jhv > prev.jhv);
+  lastShown = { k, week: wd, cumul: bal.cumul, permanent: extra, jhv: bal.jhv };
+  $('permUnit').textContent = emma
+    ? 'Au-delà de ' + fmtMinutes(CUMUL_CAP).replace('+', '') + ', chaque tranche de ' + targetLabel(set.targetMinutes) + ' devient un JHV'
+    : 'Converti en JHV par tranche de ' + targetLabel(set.targetMinutes);
   $('detail-jhv').textContent = 'Journées de ' + targetLabel(set.targetMinutes);
   const need = jhvNeed(k), toCumul = Math.max(0, CUMUL_CAP - bal.cumul);
   $('jhvNeed').textContent = 'Encore ' + fmtMinutes(need).replace('+', '') + ' pour le prochain JHV' +
-    (toCumul ? ' (dont ' + fmtMinutes(toCumul).replace('+', '') + ' pour remplir le cumul)' : '');
+    (toCumul && !emma ? ' (dont ' + fmtMinutes(toCumul).replace('+', '') + ' pour remplir le cumul)' : '');
   renderJhvPicker(k, set, need);
 
   renderDays(w, set);
+  renderAdjustForm();
   renderAdjustments(k);
   save();
 }
@@ -597,6 +661,13 @@ $('animToggle').onchange = e => {
   setAnimations(e.target.checked);
   toast(e.target.checked ? 'Animations activées.' : 'Animations désactivées.');
 };
+$('isEmma').onchange = e => {
+  emma = e.target.checked;
+  try { localStorage.setItem(EMMA_KEY, emma ? '1' : '0'); } catch (err) {}
+  lastShown = null;
+  render();
+  toast(emma ? 'Cumul et permanent réunis en « Heures supplémentaires ».' : 'Cumul et permanent affichés séparément.');
+};
 $('defaultSettings').onclick = () => { $('targetHours').value = 7; $('targetMinutes').value = 42; };
 
 $('saveSettings').onclick = () => {
@@ -619,6 +690,26 @@ $('settingsHistory').addEventListener('click', e => {
   if (b) withUndo('Changement de réglages supprimé.', () => removeSettings(state, b.dataset.removeSetting));
 });
 
+const FIELD_NAMES = { start: 'Début', end: 'Fin', breakStart: 'Début de pause', breakEnd: 'Fin de pause' };
+
+/** Passe la pause d'une durée à des heures de début et de fin, ou l'inverse (la durée est conservée). */
+function toggleBreakMode(h) {
+  if (hasBreakRange(h)) {
+    delete h.breakStart;
+    delete h.breakEnd;
+  } else {
+    h.breakStart = '12:00';
+    h.breakEnd = minutesToTime(Math.min(1439, 720 + (Number(h.break) || 0)));
+    h.break = breakRangeMinutes(h);
+  }
+}
+
+/** Enregistre la valeur d'un champ horaire ; recalcule la pause si elle est saisie par heures. */
+function setHourField(h, field, v) {
+  h[field] = v;
+  if (field === 'breakStart' || field === 'breakEnd') h.break = breakRangeMinutes(h);
+}
+
 /** Lit la valeur d'un champ horaire ; renvoie null (et affiche un message) si elle est invalide. */
 function readTimeInput(el, previous) {
   if (el.dataset.field === 'break') return timeToMinutes(el.value);
@@ -635,8 +726,17 @@ $('usualHoursEditor').addEventListener('change', e => {
   if (!el.dataset.usualI) return;
   const h = state.usualHours[Number(el.dataset.usualI)], v = readTimeInput(el, h[el.dataset.field]);
   if (v === null) return;
-  h[el.dataset.field] = v;
+  setHourField(h, el.dataset.field, v);
   render();
+});
+
+$('usualHoursEditor').addEventListener('click', e => {
+  const b = e.target.closest('[data-usual-mode]');
+  if (!b) return;
+  const i = Number(b.dataset.usualMode), h = state.usualHours[i];
+  toggleBreakMode(h);
+  render();
+  $('usual' + i + (hasBreakRange(h) ? '-breakStart' : '-break'))?.focus();
 });
 
 $('days').addEventListener('change', e => {
@@ -645,7 +745,7 @@ $('days').addEventListener('change', e => {
   const i = Number(el.dataset.i), d = ensureWeek(currentKey()).days[i], v = readTimeInput(el, d[el.dataset.field]);
   if (v === null) return;
   const set = settingsFor(state, currentKey()), before = dayDelta(d, i, set);
-  d[el.dataset.field] = v;
+  setHourField(d, el.dataset.field, v);
   render();
   // Journée qui gagne du temps en positif : une abeille en porte le pollen au permanent.
   const after = dayDelta(d, i, set);
@@ -686,7 +786,7 @@ $('days').addEventListener('click', e => {
       }
       if (d.ferie) {
         // Férié travaillé : on reprend les horaires habituels et il ne sera plus reposé.
-        Object.assign(d, freshDay(i));
+        assignHours(d, freshDay(i));
         delete d.ferie;
         d.ferieOff = true;
       }
@@ -694,12 +794,17 @@ $('days').addEventListener('click', e => {
       d.absHalf = false;
       break;
     case 'reset': {
-      Object.assign(d, freshDay(i));
+      assignHours(d, freshDay(i));
       render();
       const card = $('days').children[i];
       magicHat(card.querySelector('[data-action=reset]'), [...card.querySelectorAll('.fields input')]);
       return;
     }
+    case 'breakMode':
+      toggleBreakMode(d);
+      render();
+      $('day' + i + (hasBreakRange(d) ? '-breakStart' : '-break'))?.focus();
+      return;
     case 'now': {
       if (b.disabled) return;
       b.disabled = true; // un seul trajet de coccinelle à la fois
@@ -707,11 +812,12 @@ $('days').addEventListener('click', e => {
       ladybug(b, $(id), () => {
         const n = new Date();
         d[field] = minutesToTime(n.getHours() * 60 + n.getMinutes());
+        if (hasBreakRange(d)) d.break = breakRangeMinutes(d);
         render();
         const input = $(id);
         input.focus();
         if (motionOK()) input.classList.add('justSet');
-        toast((field === 'start' ? 'Début' : 'Fin') + ' réglé sur ' + d[field] + '.');
+        toast(FIELD_NAMES[field] + ' réglé sur ' + d[field] + '.');
         if (i === 4 && field === 'end') wishGoodWeekend();
       });
       return;
@@ -776,31 +882,45 @@ $('copyApply').onclick = () => {
   $('copyWeekBtn').setAttribute('aria-expanded', 'false');
 };
 
-$('adjTarget').onchange = e => {
-  const isJhv = e.target.value === 'jhv';
-  $('adjHours').placeholder = isJhv ? 'Ex. 1 ou -0.5' : 'Ex. 2.25';
-  $('adjustHint').textContent = isJhv
-    ? 'Pour JHV, saisissez un nombre de jours (ex. 1 ou -0,5). Pour les autres compteurs, saisissez un nombre d’heures (ex. 2,25).'
-    : 'La régularisation du cumul ne peut dépasser +2 h : tout surplus est automatiquement transféré au permanent.';
-};
+$('adjTarget').onchange = renderAdjustForm;
+
+/** Durée saisie en heures et minutes, signée ; null si elle est invalide. */
+function readAdjustDuration() {
+  const hRaw = $('adjH').value.trim(), mRaw = $('adjM').value.trim();
+  const h = hRaw === '' ? 0 : Number(hRaw), m = mRaw === '' ? 0 : Number(mRaw);
+  if (!Number.isInteger(h) || h < 0) return { error: 'Saisissez un nombre d’heures entier (ex. 2).', field: 'adjH' };
+  if (!Number.isInteger(m) || m < 0 || m > 59) return { error: 'Saisissez des minutes entre 0 et 59.', field: 'adjM' };
+  if (!h && !m) return { error: 'Saisissez une durée non nulle.', field: 'adjH' };
+  return { minutes: Number($('adjSign').value) * (h * 60 + m) };
+}
 
 $('addAdjustment').onclick = () => {
-  const raw = Number($('adjHours').value), label = $('adjLabel').value.trim() || 'Régularisation', target = $('adjTarget').value;
-  if (!Number.isFinite(raw) || raw === 0) {
-    toast('Saisissez une valeur non nulle.', { error: true });
-    $('adjHours').focus();
-    return;
+  const label = $('adjLabel').value.trim() || 'Régularisation', target = $('adjTarget').value;
+  let minutes = 0, days = 0;
+  if (target === 'jhv') {
+    days = Number($('adjDays').value);
+    if (!$('adjDays').value.trim() || !Number.isFinite(days) || days === 0) {
+      toast('Saisissez un nombre de jours non nul.', { error: true });
+      $('adjDays').focus();
+      return;
+    }
+  } else {
+    const r = readAdjustDuration();
+    if (r.error) {
+      toast(r.error, { error: true });
+      $(r.field).focus();
+      return;
+    }
+    minutes = r.minutes;
   }
   state.adjustments.push({
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-    week: currentKey(), label, target,
-    minutes: target === 'jhv' ? 0 : Math.round(raw * 60),
-    days: target === 'jhv' ? raw : 0
+    week: currentKey(), label, target, minutes, days
   });
-  $('adjHours').value = '';
-  $('adjLabel').value = '';
+  for (const id of ['adjH', 'adjM', 'adjDays', 'adjLabel']) $(id).value = '';
+  $('adjSign').value = '1';
   render();
-  toast('Régularisation ajoutée.');
+  toast('Régularisation ajoutée : ' + (target === 'jhv' ? fmtJhv(days) + ' JHV' : fmtMinutes(minutes)) + '.');
 };
 
 $('adjustments').addEventListener('click', e => {

@@ -2,7 +2,7 @@
 
 :root {
   --ink: #24382c;
-  --muted: #718075;
+  --muted: #5f6e63; /* contraste ≥ 4,5:1 sur les cartes */
   --bg: #fffaf0;
   --card: #fffefa;
   --green: #39864b;
@@ -27,6 +27,9 @@ button { cursor: pointer; border: 0; border-radius: 12px; padding: 11px 14px; fo
 button.primary { background: var(--green); color: #fff }
 button.outline { background: #fff; border: 1px solid #e1e9d9; color: #456c4d }
 button.small { padding: 7px 10px; font-size: 14px }
+button:disabled { cursor: not-allowed }
+button:focus-visible, summary:focus-visible { outline: 3px solid #75a98a; outline-offset: 2px }
+input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--green) }
 .positive { color: #36854a !important }
 .negative { color: #bd4c65 !important }
 
@@ -57,12 +60,13 @@ main { padding: 18px 14px 48px }
 .stat, .panel, .day { background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow) }
 
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px }
+.stats.merged { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .stat { padding: 15px 14px; cursor: pointer; transition: border-color .15s, transform .15s }
 .stat:nth-child(odd) { background: linear-gradient(145deg, #f0f8df, #fffefa) }
 .stat:nth-child(even) { background: linear-gradient(145deg, #fff0f2, #fffefa) }
 .stat:focus-visible { outline: 3px solid #75a98a; outline-offset: 2px }
 .stat[aria-expanded="true"] { border-color: #76ad69; box-shadow: 0 0 0 3px #76ad6920 }
-.stat .label { font-size: 12px; color: #68806a; font-weight: 750; text-transform: uppercase; letter-spacing: .04em }
+.stat .label { font-size: 12px; color: #577059; font-weight: 750; text-transform: uppercase; letter-spacing: .04em }
 .stat strong { display: block; font-size: clamp(20px, 3.7vw, 27px); letter-spacing: -.04em; margin-top: 5px; color: var(--ink) }
 .stat small { color: var(--muted); font-size: 12px }
 .stat small > span { display: block }
@@ -91,20 +95,28 @@ main { padding: 18px 14px 48px }
 .panelhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px }
 .panel h2 { font-size: 18px; margin: 0; color: var(--green-dark) }
 .subhead { font-size: 15px; margin: 18px 0 0; color: var(--green-dark) }
-.hint { font-size: 13px; color: #7a887b; margin: 5px 0 0 }
+.hint { font-size: 13px; color: var(--muted); margin: 5px 0 0 }
 .empty { color: var(--muted); font-size: 14px; padding: 8px 0 }
-.status { font-size: 12px; color: #7a887b; text-align: center; margin-top: 16px }
+.status { font-size: 12px; color: var(--muted); text-align: center; margin-top: 16px }
 
 .tabs { display: flex; gap: 8px; margin: 0 0 12px }
 .tabs button[aria-selected="true"] { background: var(--green); color: #fff }
 
 /* ---------- Champs ---------- */
-.field label { display: block; font-size: 12px; color: #718274; font-weight: 700; margin-bottom: 5px }
+.field label, .field legend, .fieldlabel { display: block; font-size: 12px; color: #5d6f60; font-weight: 700; margin-bottom: 5px }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+legend { padding: 0 }
 .field input, .field select { width: 100%; min-height: 48px; border: 1px solid #dbe6d5; background: #fffefa; border-radius: 13px; padding: 10px 12px; color: #17251e; font-size: 16px }
 .field input:focus, .field select:focus { outline: 3px solid #a8d39a; outline-offset: 1px }
-.labelrow { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 5px; min-height: 18px }
+.labelrow { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 5px; min-height: 28px }
 .labelrow label { margin: 0 }
-.now { padding: 0 6px; min-height: 18px; line-height: 18px; border-radius: 8px; font-size: 13px; background: #e5f0d7; color: var(--green-dark) }
+.now { padding: 0 8px; min-width: 32px; min-height: 28px; line-height: 28px; border-radius: 9px; font-size: 13px; background: #e5f0d7; color: var(--green-dark) }
+.now:disabled { opacity: .5 }
+.labelrow .now + .now { margin-left: auto }
+.breakMode { padding: 0 7px; font-size: 11px; font-weight: 750; white-space: nowrap; background: #eef3fa; color: #2f6f96 }
+.breakMode[aria-pressed="true"] { background: #e3f1fb }
+.breakTotal { display: flex; align-items: center; min-height: 48px; padding: 10px 12px; border-radius: 13px; border: 1px dashed #c4e0f2; background: #f3f9fd; color: #2f6f96; font-weight: 750; font-variant-numeric: tabular-nums }
+.field input[type="time"] { font-variant-numeric: tabular-nums }
 
 /* ---------- Journées ---------- */
 .days { display: grid; gap: 10px }
@@ -114,7 +126,7 @@ main { padding: 18px 14px 48px }
 .daydate { font-size: 12px; color: var(--muted); margin-left: 7px; font-weight: 500 }
 .dayresult { font-weight: 800; font-variant-numeric: tabular-nums }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
-.daynote { font-size: 12px; color: #7a887b; margin-top: 9px }
+.daynote { font-size: 12px; color: var(--muted); margin-top: 9px }
 
 .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; margin-top: 10px }
 .actions .small { min-height: 48px; padding: 9px 16px; border-radius: 22px; font-size: 16px }
@@ -153,7 +165,8 @@ main { padding: 18px 14px 48px }
 .settingsOptions .field, .settingsOptions select { min-width: 0 }
 .settingsCheck { display: flex; align-items: center; min-height: 48px }
 .settingsCheck label { display: flex; align-items: center; white-space: nowrap; font-weight: 700 }
-.settingsCheck input { width: auto; margin: 0 7px 0 0 }
+.settingsCheck input { width: 20px; height: 20px; margin: 0 8px 0 0 }
+.settingsDuration legend { grid-column: 1 / -1; margin-bottom: 6px; font-size: 13px; font-weight: 750; color: var(--ink) }
 .aldoRow { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px }
 .aldoRow .field { flex: 1; min-width: 0 }
 .aldoRow button { min-height: 48px }
@@ -161,8 +174,12 @@ main { padding: 18px 14px 48px }
 .daynote.conges { margin: 0 0 8px; color: var(--orangeInk); font-weight: 650 }
 
 /* ---------- Régularisation et données ---------- */
-.adjustrow { display: grid; grid-template-columns: 1.3fr 1fr 1fr auto; gap: 10px; align-items: end; margin-top: 12px }
-.adjustrow button { height: 42px }
+.adjustrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: end; margin-top: 12px }
+.adjustrow button { min-height: 48px }
+.durationInputs { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 6px }
+.durationInputs select { padding: 10px 6px; text-align: center; font-weight: 800 }
+.durationInputs input { text-align: center; padding: 10px 6px }
+.durationInputs .unit { font-size: 14px; font-weight: 700; color: var(--muted) }
 .adjustments { margin-top: 12px; display: grid; gap: 7px }
 .adjustment { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; background: #f4f8ed; font-size: 14px }
 .adjustment.current { outline: 2px solid #a8d39a }
@@ -198,8 +215,9 @@ main { padding: 18px 14px 48px }
   .stat { padding: 12px }
   .stat .label { font-size: 10px }
   .stat strong { font-size: 23px }
-  .adjustrow { grid-template-columns: 1fr 1fr }
-  .adjustrow .field:first-child { grid-column: 1 / -1 }
+  .stats.merged { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .stats.merged .stat:last-child { grid-column: 1 / -1 }
+  .adjustrow { grid-template-columns: 1fr }
   .adjustrow button { width: 100% }
   .copyRow { grid-template-columns: 1fr 1fr }
   .copyRow .field:first-child { grid-column: 1 / -1 }
@@ -207,12 +225,15 @@ main { padding: 18px 14px 48px }
   .jhvDays { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
 @media (max-width: 520px) {
-  .usualRow { grid-template-columns: 1fr 1fr }
+  .usualRow { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .usualDay { grid-column: 1 / -1; padding-bottom: 0 }
   .day { padding: 10px }
-  .actions { gap: 6px }
-  .dayworked { font-size: 14px; padding-left: 2px }
-  .actions .small { min-height: 42px; padding: 7px 9px; font-size: 13px }
+  /* Le temps réalisé passe sur sa propre ligne pour ne pas être tronqué par les boutons. */
+  .actions { grid-template-columns: auto auto minmax(0, 1fr); gap: 8px }
+  .dayworked { grid-column: 1 / -1; font-size: 14px; padding-left: 2px }
+  .actions .small { min-height: 44px; padding: 7px 12px; font-size: 14px }
+  .field input[type="time"] { padding: 10px 6px }
+  .breakTotal { padding: 10px 8px }
 }
 @media (max-width: 420px) {
   .fields { gap: 6px }

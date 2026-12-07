@@ -99,11 +99,41 @@ export function normalizeSettings(s, from) {
 function normalizeHours(h, i) {
   const def = defaultHours(i);
   h = h || {};
-  return {
+  const out = {
     start: isValidTime(h.start) ? h.start : def.start,
     end: isValidTime(h.end) ? h.end : def.end,
     break: Math.max(0, Number(h.break) || 0)
   };
+  // Pause saisie par heures de début et de fin (facultatif).
+  if (isValidTime(h.breakStart) && isValidTime(h.breakEnd)) {
+    out.breakStart = h.breakStart;
+    out.breakEnd = h.breakEnd;
+    out.break = breakRangeMinutes(out);
+  }
+  return out;
+}
+
+/* ---------- Pause : durée ou heures de début et de fin ---------- */
+
+export const hasBreakRange = h => !!(h && h.breakStart && h.breakEnd);
+
+/** Durée d'une pause saisie par heures ; 0 tant que la fin n'est pas après le début. */
+export function breakRangeMinutes(h) {
+  return Math.max(0, timeToMinutes(h.breakEnd) - timeToMinutes(h.breakStart));
+}
+
+/** Horaires (début, fin, pause et éventuelles heures de pause) d'une journée. */
+export function pickHours(h) {
+  const out = { start: h.start, end: h.end, break: h.break };
+  if (hasBreakRange(h)) { out.breakStart = h.breakStart; out.breakEnd = h.breakEnd; }
+  return out;
+}
+
+/** Remplace les horaires d'une journée, en retirant des heures de pause devenues sans objet. */
+export function assignHours(d, h) {
+  delete d.breakStart;
+  delete d.breakEnd;
+  return Object.assign(d, pickHours(h));
 }
 
 function normalizeDay(d, i) {
@@ -191,7 +221,7 @@ export function removeSettings(state, from) {
 /* ---------- Copie d'une semaine ---------- */
 
 /**
- * Copie les horaires (début, fin, pause) de la semaine `fromKey` vers les horaires
+ * Copie les horaires (début, fin, pause et heures de pause) de la semaine `fromKey` vers les horaires
  * habituels (`destination` = 'usual') ou vers les `count` semaines suivantes ('future').
  * Les journées d'absence et le jour non travaillé de la semaine source ne sont pas copiés ;
  * les absences déjà posées sur les semaines suivantes sont conservées.
@@ -201,7 +231,7 @@ export function copyWeekHours(state, fromKey, destination, count = 0) {
   const src = state.weeks[fromKey];
   if (!src) return 0;
   const set = settingsFor(state, fromKey);
-  const hours = src.days.map((d, i) => d.absence || d.absHalf || isReducedDay(set, i) ? null : { start: d.start, end: d.end, break: d.break });
+  const hours = src.days.map((d, i) => d.absence || d.absHalf || isReducedDay(set, i) ? null : pickHours(d));
   if (destination === 'usual') {
     hours.forEach((h, i) => { if (h) state.usualHours[i] = { ...h }; });
   } else {
@@ -211,7 +241,7 @@ export function copyWeekHours(state, fromKey, destination, count = 0) {
       if (!state.weeks[k]) state.weeks[k] = { days: state.usualHours.map(h => ({ ...h, absence: false, absHalf: false })) };
       hours.forEach((h, i) => {
         const d = state.weeks[k].days[i];
-        if (h && !d.absence && !d.absHalf) Object.assign(d, h);
+        if (h && !d.absence && !d.absHalf) assignHours(d, h);
       });
     }
   }
