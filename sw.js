@@ -1,7 +1,7 @@
 // Service worker : l'application fonctionne hors connexion.
 // Stratégie « réseau d'abord » : les mises à jour arrivent dès qu'on est en ligne,
 // la dernière version mise en cache sert hors connexion.
-const CACHE = 'horaires-v12';
+const CACHE = 'horaires-v13';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'calc.js', 'animations.js', 'farces.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 
 self.addEventListener('install', event => {
@@ -28,6 +28,6 @@ self.addEventListener('fetch', event => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then(hit => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined)))
+      .catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then(hit => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined)))
   );
 });
