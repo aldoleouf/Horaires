@@ -967,6 +967,25 @@ $('importFile').onchange = async e => {
   withUndo('Sauvegarde importée : les données précédentes ont été remplacées.', () => { state = imported; applyFeries(); applyConges(); });
 };
 
+/**
+ * Raccourcis de l'icône de l'application (appui long) : « ?pointer=start » ou « ?pointer=end »
+ * valide l'heure actuelle comme début ou fin de la journée du jour, comme le bouton ⏱.
+ */
+function pointerFromShortcut() {
+  const field = new URLSearchParams(location.search).get('pointer');
+  if (!field) return;
+  history.replaceState(null, '', location.pathname + location.hash); // pas de second pointage en rechargeant
+  if (field !== 'start' && field !== 'end') return;
+  const i = (new Date().getDay() + 6) % 7;
+  if (i > 4) { toast('Pas de journée à pointer le week-end.', { error: true }); return; }
+  // Laisse la page s'afficher pour que la coccinelle du bouton ⏱ soit visible.
+  setTimeout(() => {
+    const b = document.querySelector('#days button[data-action="now"][data-i="' + i + '"][data-field="' + field + '"]');
+    if (b) b.click();
+    else toast('Aujourd’hui est une journée non travaillée ou d’absence : rien à pointer.', { error: true });
+  }, 400);
+}
+
 /* ---------- Démarrage ---------- */
 
 document.querySelectorAll('.stat').forEach(card => card.insertAdjacentHTML('beforeend', WEATHER_HTML));
@@ -982,6 +1001,7 @@ render();
 syncConges();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncConges(); });
 scrollToToday();
+pointerFromShortcut();
 // Au démarrage, une abeille butine une journée positive de la semaine.
 setTimeout(() => {
   const positive = [...document.querySelectorAll('#days .day .dayresult.positive')];
