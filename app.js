@@ -68,6 +68,7 @@ function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     setStatus('Enregistré automatiquement · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+    pushJhv();
   } catch (e) {
     setStatus('Impossible d’enregistrer : exportez vos données.');
   }
@@ -198,6 +199,7 @@ async function syncConges({ quiet = true } = {}) {
     aldo.error = '';
     const changed = applyConges();
     render();
+    pushJhv();
     if (!quiet || changed) toast(changed ? 'Planning mis à jour avec vos congés.' : 'Congés synchronisés : rien de nouveau.');
   } catch (e) {
     aldo.error = e.message === 'Failed to fetch' ? 'hors connexion' : e.message;
@@ -205,6 +207,21 @@ async function syncConges({ quiet = true } = {}) {
     renderAldo();
     if (!quiet) toast('Synchronisation impossible : ' + aldo.error + '.', { error: true });
   }
+}
+
+/* Envoie à l'app Congés le compteur JHV arrêté à la fin de la semaine dernière :
+   il y règle le compteur JHV de l'année. Rien n'est envoyé si la valeur n'a pas changé. */
+let jhvPushing = false;
+async function pushJhv() {
+  const code = aldo.code.trim().toUpperCase();
+  if (!aldo.enabled || !code || aldo.error || jhvPushing) return;
+  const week = keyDate(addDays(mondayOf(new Date()), -7)), jhv = computeThrough(state, week).jhv;
+  if (aldo.jhvSent && aldo.jhvSent.code === code && aldo.jhvSent.week === week && aldo.jhvSent.jhv === jhv) return;
+  jhvPushing = true;
+  try {
+    const r = await fetch(CONGES_API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sync-Code': code }, body: JSON.stringify({ jhv, week }) });
+    if (r.ok) { aldo.jhvSent = { code, week, jhv }; saveAldo(); }
+  } catch (e) {} finally { jhvPushing = false; }
 }
 
 function renderAldo() {
